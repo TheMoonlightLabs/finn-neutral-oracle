@@ -12,6 +12,8 @@ test("buildSettlePreimage formats valid outcome", () => {
 
 test("buildSettlePreimage rejects invalid outcome", () => {
   assert.throws(() => buildSettlePreimage("wag_123", "invalid", ""));
+  assert.throws(() => buildSettlePreimage("", "party_a", ""));
+  assert.throws(() => buildSettlePreimage(null, "party_a", ""));
 });
 
 test("verifyReceipt validates and rejects tampered receipts", () => {
@@ -38,6 +40,8 @@ test("verifyReceipt validates and rejects tampered receipts", () => {
   receipt.clearinghouse_sig_hex = crypto.sign(null, preimage, privateKey).toString("hex");
 
   assert.equal(verifyReceipt(receipt, pubHex), true);
+  assert.equal(verifyReceipt(null, pubHex), false);
+  assert.equal(verifyReceipt(receipt, "bad_hex"), false);
   receipt.outcome = "party_b";
   assert.equal(verifyReceipt(receipt, pubHex), false);
 });
