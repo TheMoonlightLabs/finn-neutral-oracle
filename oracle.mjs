@@ -49,6 +49,9 @@ export function buildSettlePreimage(wagerId, outcome, proofUrl = "") {
   if (!["party_a", "party_b", "draw"].includes(outcome)) {
     throw new Error(`Invalid outcome: ${outcome}`);
   }
+  if (/[\r\n]/.test(wagerId) || /[\r\n]/.test(proofUrl || "")) {
+    throw new Error("Newline injection detected in settle preimage fields");
+  }
   return ["compute-wager:v1:settle", wagerId, outcome, proofUrl || ""].join("\n");
 }
 
