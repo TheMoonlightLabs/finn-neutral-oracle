@@ -7,6 +7,9 @@ export const CLEARINGHOUSE_PUBKEY_HEX =
   "25beb8bc29ae78be2a39c9ead202b16831ea6dda95d746d23e4b523b4287ea5c";
 
 function ed25519PubKeyFromHex(pubkeyHex) {
+  if (typeof pubkeyHex !== "string" || !/^[0-9a-fA-F]{64}$/.test(pubkeyHex)) {
+    throw new Error("Invalid Ed25519 public key hex: expected 64 hex chars");
+  }
   // SPKI prefix for raw 32-byte Ed25519 public key: 302a300506032b6570032100
   const spki = Buffer.concat([
     Buffer.from("302a300506032b6570032100", "hex"),
@@ -36,6 +39,10 @@ export function buildReceiptPreimage(r) {
 
 export function verifyReceipt(r, clearinghousePubkeyHex = CLEARINGHOUSE_PUBKEY_HEX) {
   try {
+    if (!r || typeof r !== "object") return false;
+    if (typeof r.clearinghouse_sig_hex !== "string" || !/^[0-9a-fA-F]{128}$/.test(r.clearinghouse_sig_hex)) {
+      return false;
+    }
     const key = ed25519PubKeyFromHex(clearinghousePubkeyHex);
     const preimage = Buffer.from(buildReceiptPreimage(r), "utf8");
     const sig = Buffer.from(r.clearinghouse_sig_hex, "hex");
@@ -46,10 +53,13 @@ export function verifyReceipt(r, clearinghousePubkeyHex = CLEARINGHOUSE_PUBKEY_H
 }
 
 export function buildSettlePreimage(wagerId, outcome, proofUrl = "") {
+  if (typeof wagerId !== "string" || !wagerId.trim()) {
+    throw new Error("Invalid wagerId: expected non-empty string");
+  }
   if (!["party_a", "party_b", "draw"].includes(outcome)) {
     throw new Error(`Invalid outcome: ${outcome}`);
   }
-  return ["compute-wager:v1:settle", wagerId, outcome, proofUrl || ""].join("\n");
+  return ["compute-wager:v1:settle", wagerId.trim(), outcome, proofUrl || ""].join("\n");
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
