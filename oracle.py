@@ -35,10 +35,10 @@ def build_receipt_preimage(receipt: dict) -> str:
 
 
 def verify_receipt(receipt: dict, clearinghouse_pubkey_hex: str = CLEARINGHOUSE_PUBKEY_HEX) -> bool:
-    preimage = build_receipt_preimage(receipt).encode("utf-8")
-    pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(clearinghouse_pubkey_hex))
-    sig = bytes.fromhex(receipt["clearinghouse_sig_hex"])
     try:
+        preimage = build_receipt_preimage(receipt).encode("utf-8")
+        pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(clearinghouse_pubkey_hex))
+        sig = bytes.fromhex(receipt["clearinghouse_sig_hex"])
         pub.verify(sig, preimage)
         return True
     except Exception:
@@ -48,6 +48,8 @@ def verify_receipt(receipt: dict, clearinghouse_pubkey_hex: str = CLEARINGHOUSE_
 def build_settle_preimage(wager_id: str, outcome: str, proof_url: str = "") -> str:
     if outcome not in ("party_a", "party_b", "draw"):
         raise ValueError(f"Invalid outcome: {outcome}")
+    if any(c in wager_id for c in ("\n", "\r")) or any(c in (proof_url or "") for c in ("\n", "\r")):
+        raise ValueError("Newline injection detected in settle preimage fields")
     return "\n".join([
         "compute-wager:v1:settle",
         wager_id,
@@ -56,11 +58,32 @@ def build_settle_preimage(wager_id: str, outcome: str, proof_url: str = "") -> s
     ])
 
 
+def _validate_public_http_url(url: str) -> None:
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError(f"Unsupported URL scheme or host: {url}")
+    for info in socket.getaddrinfo(parsed.hostname, None):
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise ValueError(f"Blocked non-public IP {ip} for {parsed.hostname}")
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"Redirects disabled ({code} -> {newurl})", headers, fp)
+
+
 def check_sla_endpoint(url: str, max_ms: float = 1000.0, expected_status: int = 200) -> dict:
     start = time.monotonic()
-    req = urllib.request.Request(url, method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=max(1.0, max_ms / 1000.0 + 1.0)) as resp:
+        _validate_public_http_url(url)
+        opener = urllib.request.build_opener(_NoRedirectHandler)
+        req = urllib.request.Request(url, method="GET")
+        with opener.open(req, timeout=max(1.0, max_ms / 1000.0 + 1.0)) as resp:
             elapsed_ms = (time.monotonic() - start) * 1000.0
             ok = resp.status == expected_status and elapsed_ms <= max_ms
             return {
