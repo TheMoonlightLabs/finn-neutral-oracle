@@ -14,6 +14,11 @@ test("buildSettlePreimage rejects invalid outcome", () => {
   assert.throws(() => buildSettlePreimage("wag_123", "invalid", ""));
 });
 
+test("buildSettlePreimage rejects newline injection", () => {
+  assert.throws(() => buildSettlePreimage("wag_123\nextra", "party_a", ""));
+  assert.throws(() => buildSettlePreimage("wag_123", "party_a", "https://x.com\nfoo"));
+});
+
 test("verifyReceipt validates and rejects tampered receipts", () => {
   const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
   const spki = publicKey.export({ format: "der", type: "spki" });
